@@ -130,6 +130,16 @@ def compare_piecemarks(
     # Get all unique piecemarks from both indexes
     all_piecemarks = set(source_index.keys()) | set(target_index.keys())
     
+    # If no piecemarks found, return empty dataframe with correct columns
+    if not all_piecemarks:
+        return pd.DataFrame(columns=[
+            "Piecemark",
+            "Found_in_source",
+            "Source_drawings",
+            "Found_in_target",
+            "Target_drawings",
+        ])
+    
     rows = []
     for piecemark in sorted(all_piecemarks):
         found_in_source = piecemark in source_index
@@ -192,14 +202,22 @@ def generate_summary_stats(
     Returns:
         Dict with summary stats
     """
-    # Count piecemarks missing in target
-    missing_in_target = comparison_df[~comparison_df["Found_in_target"]].shape[0]
-    total_piecemarks = comparison_df.shape[0]
+    # Initialize stats
+    missing_in_target = 0
+    total_piecemarks = comparison_df.shape[0] if not comparison_df.empty else 0
+    
+    # Count piecemarks missing in target (if column exists)
+    if not comparison_df.empty and "Found_in_target" in comparison_df.columns:
+        missing_in_target = comparison_df[~comparison_df["Found_in_target"]].shape[0]
     
     # Count drawings with missing date/dimensions
-    missing_date = (status_df["Has_date"] == "✗").sum()
-    missing_dimensions = (status_df["Has_dimensions"] == "✗").sum()
-    total_drawings = status_df.shape[0]
+    missing_date = 0
+    missing_dimensions = 0
+    total_drawings = status_df.shape[0] if not status_df.empty else 0
+    
+    if not status_df.empty:
+        missing_date = (status_df["Has_date"] == "✗").sum()
+        missing_dimensions = (status_df["Has_dimensions"] == "✗").sum()
     
     return {
         "missing_in_target": missing_in_target,

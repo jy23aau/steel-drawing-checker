@@ -8,6 +8,8 @@ Verifies piecemarks, dates, and dimensions across multiple drawing categories.
 import streamlit as st
 import pandas as pd
 import io
+import tempfile
+import os
 from datetime import datetime
 import traceback
 
@@ -270,6 +272,8 @@ if st.button("▶️ Run Checks", type="primary", use_container_width=True):
     
     with st.spinner("🔄 Processing drawings... This may take a moment."):
         try:
+            import tempfile
+            import os
             # Map match option to categories
             source_cat, target_cat = config.MATCH_MAPPING[match_option]
             
