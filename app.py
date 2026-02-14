@@ -382,6 +382,32 @@ if st.session_state.run_completed and st.session_state.comparison_df is not None
     
     st.markdown("---")
     
+    # UK Steel Detailing Standards Compliance
+    st.markdown("**🇬🇧 UK Steel Detailing Standards Compliance**")
+    
+    status_df = st.session_state.status_df
+    if not status_df.empty:
+        # Show compliance metrics
+        col1, col2, col3, col4 = st.columns(4)
+        
+        with col1:
+            date_compliance = (status_df["Date_OK"] == "✓").sum()
+            st.metric("Date Present", f"{date_compliance}/{len(status_df)}")
+        
+        with col2:
+            dim_compliance = (status_df["Dimensions_OK"] == "✓").sum()
+            st.metric("Dimensions Present", f"{dim_compliance}/{len(status_df)}")
+        
+        with col3:
+            title_compliance = (status_df["Title_Complete"] == "✓").sum()
+            st.metric("Title Block Complete", f"{title_compliance}/{len(status_df)}")
+        
+        with col4:
+            fastener_count = (status_df["Has_Fasteners"] == "✓").sum()
+            st.metric("Fastener Details", f"{fastener_count}/{len(status_df)}")
+    
+    st.markdown("---")
+    
     # Piecemark Comparison
     st.markdown("**Piecemark Comparison**")
     
@@ -423,8 +449,8 @@ if st.session_state.run_completed and st.session_state.comparison_df is not None
     
     st.markdown("---")
     
-    # Drawing Status
-    st.markdown("**Drawing Status (Date & Dimensions)**")
+    # Drawing Status with UK Standards
+    st.markdown("**📋 Per-Drawing Status (UK Steel Detailing Standards)**")
     
     status_df = st.session_state.status_df
     st.dataframe(status_df, use_container_width=True)

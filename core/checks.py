@@ -13,24 +13,33 @@ from core.piecemark_extractor import extract_piecemarks, build_piecemark_index
 
 def check_has_date(text: str) -> bool:
     """
-    Check if text contains a date in the title block.
+    Check if text contains a valid date in the title block (UK Standard).
+    
+    UK Steel Detailing Standards: Drawing must have issue date in DD/MM/YYYY format
     
     Looks for:
-    - "DATE" keyword (case-insensitive)
-    - Date pattern (dd/mm/yyyy, dd-mm-yyyy)
+    - "DATE" or "ISSUE DATE" keyword
+    - Date pattern (DD/MM/YYYY - UK standard)
+    - Common date variations
     
     Args:
         text: Extracted OCR text
         
     Returns:
-        True if date found, False otherwise
+        True if valid date found, False otherwise
     """
-    # Check for DATE keyword
-    if re.search(r'\bDATE\b', text, re.IGNORECASE):
+    # Check for DATE or ISSUE DATE keyword
+    if re.search(r'\b(DATE|ISSUE\s*DATE|REV\s*DATE|DRAWN\s*DATE)\b', text, re.IGNORECASE):
+        # Verify it has actual date value following it
+        if re.search(r'\b(DATE|ISSUE\s*DATE|REV\s*DATE)\b\s*[\:\-]?\s*\d{1,2}[/-]\d{1,2}[/-]\d{4}', text, re.IGNORECASE):
+            return True
+    
+    # Check for date pattern in UK format (DD/MM/YYYY - preferred)
+    if re.search(r'\b(?:0?[1-9]|[12]\d|3[01])[/-](?:0?[1-9]|1[0-2])[/-](?:19|20)\d{2}\b', text):
         return True
     
-    # Check for date pattern (dd/mm/yyyy or dd-mm-yyyy)
-    if re.search(r'\d{1,2}[/-]\d{1,2}[/-]\d{4}', text):
+    # Check for text date format (e.g., "14 February 2026", "FEB 2026")
+    if re.search(r'\b(?:January|February|March|April|May|June|July|August|September|October|November|December|JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s+(?:19|20)\d{2}\b', text, re.IGNORECASE):
         return True
     
     return False
@@ -38,12 +47,18 @@ def check_has_date(text: str) -> bool:
 
 def check_has_dimensions(text: str) -> bool:
     """
-    Check if text contains dimension information.
+    Check if text contains dimension information (UK Steel Detailing Standards).
+    
+    UK Steel Detailing Standards require:
+    - All members must be dimensioned
+    - Dimensions in mm or inches
+    - Typical patterns: 100mm, 50 x 50, Ø25, etc.
     
     Looks for patterns like:
-    - "100mm", "50 mm"
-    - "100x200"
-    - "Ø50" (diameter notation)
+    - "100mm", "50 mm" (metric)
+    - "100x200", "50X50" (member dimensions)
+    - "Ø50", "Ø12.5" (diameter notation)
+    - Imperial: "2\"", "3/4\"" (if applicable)
     
     Args:
         text: Extracted OCR text
@@ -51,19 +66,111 @@ def check_has_dimensions(text: str) -> bool:
     Returns:
         True if dimensions found, False otherwise
     """
-    # Check for dimension patterns: "XXmm" or "XX mm"
-    if re.search(r'\d{2,4}\s*mm', text, re.IGNORECASE):
+    # Check for metric dimensions: "XXmm" or "XX mm"
+    if re.search(r'\d{2,4}\s*mm\b', text, re.IGNORECASE):
         return True
     
-    # Check for "X x Y" pattern (e.g., "100x200")
+    # Check for member dimensions: "XX x YY" or "XXxYY" (e.g., "100x200", "50 x 50")
     if re.search(r'\d+\s*[xX]\s*\d+', text):
         return True
     
-    # Check for diameter notation (e.g., "Ø50")
-    if re.search(r'[ØØ]\s*\d+', text):
+    # Check for diameter notation (e.g., "Ø50", "Ø12.5", "Dia 50")
+    if re.search(r'[ØØ∅]\s*\d+(?:\.\d+)?', text) or re.search(r'\bDIA(?:METER)?\s+\d+', text, re.IGNORECASE):
+        return True
+    
+    # Check for radius notation (e.g., "R50", "Rad 25")
+    if re.search(r'\bR\d+(?:\.\d+)?\b', text) or re.search(r'\bRAD(?:IUS)?\s+\d+', text, re.IGNORECASE):
+        return True
+    
+    # Check for imperial dimensions (e.g., "2\"", "3/4\"")
+    if re.search(r'\d+(?:\s*[/-]\d+)?\s*["\']', text):
+        return True
+    
+    # Check for angles (e.g., "45°", "30 deg", "Ø45°")
+    if re.search(r'\d+\s*(?:°|deg|degree)', text, re.IGNORECASE):
         return True
     
     return False
+
+
+def check_title_block_completeness(text: str) -> Dict[str, bool]:
+    """
+    Check UK Steel Detailing Standards for title block completeness.
+    
+    UK Standard requires:
+    - Drawing number
+    - Revision number
+    - Date
+    - Scale
+    - Drawn by
+    - Checked by
+    
+    Args:
+        text: Extracted OCR text
+        
+    Returns:
+        Dict with presence of each title block element
+    """
+    checks = {
+        "has_drawing_number": bool(re.search(r'\b(?:DWG|DRAWING|DWGNO|DRG)\s*(?:NO|NUMBER|#)?\s*[\:\-]?\s*[A-Z0-9\-\.]+', text, re.IGNORECASE)),
+        "has_revision": bool(re.search(r'\b(?:REV|REVISION|REVNO)\s*(?:NO|NUMBER)?\s*[\:\-]?\s*[A-Z0-9]+', text, re.IGNORECASE)),
+        "has_date": check_has_date(text),
+        "has_scale": bool(re.search(r'\b(?:SCALE|DRAWN\s*AT)\s*[\:\-]?\s*(?:1\s*:\s*\d+|NTS|FULL)', text, re.IGNORECASE)),
+        "has_drawn_by": bool(re.search(r'\b(?:DRAWN|DRAWN\s*BY|DRAUGHTSMAN)\s*[\:\-]?', text, re.IGNORECASE)),
+        "has_checked_by": bool(re.search(r'\b(?:CHECKED|CHECKED\s*BY|CHECKER)\s*[\:\-]?', text, re.IGNORECASE)),
+    }
+    return checks
+
+
+def check_member_notation(text: str) -> Dict[str, bool]:
+    """
+    Check if drawing uses proper UK steel member notation.
+    
+    UK Standard notations:
+    - UB (Universal Beam)
+    - UC (Universal Column)
+    - JOB (Job member)
+    - PFC (Parallel Flange Channel)
+    - RHS (Rectangular Hollow Section)
+    - CHS (Circular Hollow Section)
+    - Angle Iron notation
+    
+    Args:
+        text: Extracted OCR text
+        
+    Returns:
+        Dict with presence of member types
+    """
+    checks = {
+        "has_ub_members": bool(re.search(r'\bUB\b', text, re.IGNORECASE)),
+        "has_uc_members": bool(re.search(r'\bUC\b', text, re.IGNORECASE)),
+        "has_job_members": bool(re.search(r'\bJOB\b', text, re.IGNORECASE)),
+        "has_pfc_members": bool(re.search(r'\bPFC\b', text, re.IGNORECASE)),
+        "has_rhs_members": bool(re.search(r'\bRHS\b', text, re.IGNORECASE)),
+        "has_chs_members": bool(re.search(r'\bCHS\b', text, re.IGNORECASE)),
+        "has_angles": bool(re.search(r'\bANGLE\b', text, re.IGNORECASE)),
+        "has_plates": bool(re.search(r'\bPLATE\b', text, re.IGNORECASE)),
+    }
+    return checks
+
+
+def check_bolt_notation(text: str) -> Dict[str, any]:
+    """
+    Check for proper bolt and fastener notation (UK Standard).
+    
+    Args:
+        text: Extracted OCR text
+        
+    Returns:
+        Dict with bolt information
+    """
+    checks = {
+        "has_bolt_sizes": bool(re.search(r'\bM\d{2,3}\b', text)),  # M10, M12, M16, etc.
+        "has_bolt_grades": bool(re.search(r'\b(?:8\.8|10\.9|HSFG|HSFG\s*10\.9|Grade\s*(?:8\.8|10\.9))\b', text, re.IGNORECASE)),
+        "has_weld_details": bool(re.search(r'\b(?:WELD|WELDED|WELDS|FILLET\s*WELD|BUTT\s*WELD)\b', text, re.IGNORECASE)),
+        "has_hole_details": bool(re.search(r'\b(?:HOLE|HOLES|CLEARANCE|TOLERANCE)\b', text, re.IGNORECASE)),
+    }
+    return checks
 
 
 def analyze_drawing_file(
@@ -71,14 +178,21 @@ def analyze_drawing_file(
     file_name: str,
 ) -> Dict:
     """
-    Analyze a single drawing file for piecemarks, date, and dimensions.
+    Analyze a single drawing file comprehensively per UK Steel Detailing Standards.
+    
+    Checks:
+    - Piecemarks
+    - Title block completeness
+    - Date and dimensions
+    - Member notation
+    - Bolt/weld details
     
     Args:
         file_input: File path or bytes from uploaded file
         file_name: Name of the drawing
         
     Returns:
-        Dict with keys: name, piecemarks, has_date, has_dimensions, total_piecemarks
+        Dict with comprehensive analysis
     """
     try:
         # Convert PDF to images
@@ -94,12 +208,25 @@ def analyze_drawing_file(
         has_date = check_has_date(text)
         has_dimensions = check_has_dimensions(text)
         
+        # UK Steel Detailing Standard checks
+        title_block = check_title_block_completeness(text)
+        member_notation = check_member_notation(text)
+        bolt_notation = check_bolt_notation(text)
+        
+        # Calculate completeness score
+        title_block_complete = sum(title_block.values())
+        
         return {
             "name": file_name,
             "piecemarks": piecemarks,
             "has_date": has_date,
             "has_dimensions": has_dimensions,
             "total_piecemarks": len(piecemarks),
+            "title_block_checks": title_block,
+            "member_notation": member_notation,
+            "bolt_notation": bolt_notation,
+            "title_block_completeness": f"{title_block_complete}/6",
+            "has_all_title_elements": title_block_complete >= 5,  # At least 5 of 6
         }
     except Exception as e:
         # Return error result
@@ -110,6 +237,11 @@ def analyze_drawing_file(
             "has_dimensions": False,
             "total_piecemarks": 0,
             "error": str(e),
+            "title_block_checks": {},
+            "member_notation": {},
+            "bolt_notation": {},
+            "title_block_completeness": "0/6",
+            "has_all_title_elements": False,
         }
 
 
@@ -164,7 +296,15 @@ def build_drawing_status_report(
     analyses: Dict[str, List[Dict]],
 ) -> pd.DataFrame:
     """
-    Build a report of drawing status (date, dimensions, piecemarks).
+    Build comprehensive report of drawing status per UK Steel Detailing Standards.
+    
+    Includes:
+    - Drawing name and category
+    - Date and dimensions presence
+    - Piecemarks count
+    - Title block completeness
+    - Member notation presence
+    - Bolt/weld details
     
     Args:
         analyses: Dict mapping category -> list of analysis dicts
@@ -176,12 +316,28 @@ def build_drawing_status_report(
     
     for category, analysis_list in analyses.items():
         for analysis in analysis_list:
+            # Get title block score if available
+            title_block_score = analysis.get("title_block_completeness", "0/6")
+            title_block_complete = analysis.get("has_all_title_elements", False)
+            
+            # Count member types found
+            member_notation = analysis.get("member_notation", {})
+            member_types_found = sum(1 for v in member_notation.values() if v)
+            
+            # Check bolt notation
+            bolt_notation = analysis.get("bolt_notation", {})
+            has_fasteners = bolt_notation.get("has_bolt_sizes", False) or bolt_notation.get("has_weld_details", False)
+            
             rows.append({
                 "Drawing_name": analysis["name"],
                 "Category": category.replace("_", " ").title(),
-                "Has_date": "✓" if analysis["has_date"] else "✗",
-                "Has_dimensions": "✓" if analysis["has_dimensions"] else "✗",
-                "Total_piecemarks": analysis["total_piecemarks"],
+                "Date_OK": "✓" if analysis["has_date"] else "✗",
+                "Dimensions_OK": "✓" if analysis["has_dimensions"] else "✗",
+                "Piecemarks": analysis["total_piecemarks"],
+                "Title_Block": title_block_score,
+                "Title_Complete": "✓" if title_block_complete else "✗",
+                "Member_Types": member_types_found,
+                "Has_Fasteners": "✓" if has_fasteners else "✗",
             })
     
     df = pd.DataFrame(rows)

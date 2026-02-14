@@ -30,17 +30,40 @@ LANGUAGE = 'eng'      # Tesseract language code
 # ============================================================================
 # PIECEMARK EXTRACTION PATTERNS
 # ============================================================================
-# Regex pattern for piecemark identification
+# Regex pattern for piecemark identification (UK Steel Detailing Standard)
 # Matches patterns like: B123, C12, PL10x200, B1A, B001, etc.
+# Also matches job member notation like: JOB/001, JOB001
 # Adjust based on your Tekla naming conventions
 
-PIECEMARK_PATTERN = r'\b([A-Z]{1,3}\d{1,4}(?:[A-Z]|\d)?(?:x\d+)?)\b'
+PIECEMARK_PATTERN = r'\b(?:(?:JOB[/\-]?)?[A-Z]{1,3}\d{1,4}(?:[A-Z]|\d)?(?:x\d+)?)\b'
 
-# Dimension pattern: matches patterns like "100mm", "50 mm", "100x200"
-DIMENSION_PATTERN = r'\d{2,4}\s*(?:mm|x\d+)'
+# UK Steel Detailing Standards - Title Block Elements
+TITLE_BLOCK_KEYWORDS = [
+    'DRAWING NUMBER', 'DWG NO', 'DWGNO', 'DRAWING',
+    'REVISION', 'REV', 'REVNO',
+    'DATE', 'ISSUE DATE', 'DRAWN DATE',
+    'SCALE', 'DRAWN AT',
+    'DRAWN BY', 'DRAUGHTSMAN',
+    'CHECKED BY', 'CHECKER', 'APPROVED BY'
+]
 
-# Date pattern: matches dd/mm/yyyy, dd-mm-yyyy, or just DATE keyword
-DATE_PATTERN = r'(?:DATE|(?:\d{2}[/-]\d{2}[/-]\d{4}))'
+# UK Steel Member Notations
+UK_MEMBER_TYPES = {
+    'UB': 'Universal Beam',
+    'UC': 'Universal Column',
+    'JOB': 'Job Member',
+    'PFC': 'Parallel Flange Channel',
+    'RHS': 'Rectangular Hollow Section',
+    'CHS': 'Circular Hollow Section',
+    'ANGLE': 'Angle Iron',
+    'PLATE': 'Plate'
+}
+
+# Dimension pattern: matches UK standard metric and imperial
+DIMENSION_PATTERN = r'(?:\d{2,4}\s*mm|\d+\s*[xX]\s*\d+|[ØØ∅]\d+|M\d{2,3}|HSFG|Grade\s*(?:8\.8|10\.9))'
+
+# Date pattern: UK standard DD/MM/YYYY or text format
+DATE_PATTERN = r'(?:DATE|ISSUE\s*DATE|REV\s*DATE)\s*[\:\-]?\s*(?:\d{1,2}[/-]\d{1,2}[/-]\d{4}|(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s+\d{4})'
 
 # ============================================================================
 # TEMPORARY FILES
